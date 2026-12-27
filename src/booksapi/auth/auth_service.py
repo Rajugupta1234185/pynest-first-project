@@ -8,21 +8,24 @@ import secrets
 import time
 
 from fastapi import HTTPException
-from pynest import ConfigService, Injectable
+from pynest import ConfigService, Injectable, WebSocketManager
 
 from ..users.users_service import UserService
-
 
 @Injectable()
 class AuthService:
     ACCESS_TOKEN_TTL = 15 * 60
     REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60
 
-    def __init__(self, user_service: UserService, config: ConfigService):
+    def __init__(
+        self,
+        user_service: UserService,
+        config: ConfigService,
+        websocket_manager: WebSocketManager,
+    ):
         self.user_service = user_service
-        self.secret = config.get_or_raise("JWT_SECRET").encode("utf-8")
-        if len(self.secret) < 32:
-            raise ValueError("JWT_SECRET must be at least 32 characters long")
+        self.secret = config.get("JWT_SECRET")
+        self.websocket_manager = websocket_manager
 
     async def register(self, body):
         email = str(body.email).lower()
@@ -45,7 +48,32 @@ class AuthService:
             or not user.get("is_active", True)
         ):
             raise HTTPException(status_code=401, detail="Invalid email or password")
+
+        await self.websocket_manager.emit_to_user(
+            str(user.get("_id", user.get("id", ""))),
+            "auth.login.succeeded",
+            {"message": "Login successful"},
+            namespace="/auth",
+        )
         return await self._create_session(user)
+
+    async def authenticate_access_token(self, token: str) -> dict:
+        """Validate a WebSocket access token and return its active user."""
+        try:
+            claims = self._decode_token(token, expected_type="access")
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired access token",
+            ) from exc
+
+        user = await self.user_service.get_user_by_id(claims["sub"])
+        if user is None or not user.get("is_active", True):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired access token",
+            )
+        return user
 
     async def refresh_tokens(self, body):
         try:
@@ -114,6 +142,7 @@ class AuthService:
         return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
 
     def _encode_token(self, subject: str, token_type: str, ttl: int) -> str:
+        secret = self._jwt_secret()
         now = int(time.time())
         header = {"alg": "HS256", "typ": "JWT"}
         payload = {
@@ -127,14 +156,15 @@ class AuthService:
             self._b64encode(json.dumps(header, separators=(",", ":")).encode()),
             self._b64encode(json.dumps(payload, separators=(",", ":")).encode()),
         ))
-        signature = hmac.new(self.secret, signing_input.encode("ascii"), hashlib.sha256).digest()
+        signature = hmac.new(secret, signing_input.encode("ascii"), hashlib.sha256).digest()
         return f"{signing_input}.{self._b64encode(signature)}"
 
     def _decode_token(self, token: str, expected_type: str) -> dict:
+        secret = self._jwt_secret()
         try:
             encoded_header, encoded_payload, encoded_signature = token.split(".")
             signing_input = f"{encoded_header}.{encoded_payload}"
-            expected = hmac.new(self.secret, signing_input.encode("ascii"), hashlib.sha256).digest()
+            expected = hmac.new(secret, signing_input.encode("ascii"), hashlib.sha256).digest()
             supplied = base64.urlsafe_b64decode(encoded_signature + "=" * (-len(encoded_signature) % 4))
             header = json.loads(base64.urlsafe_b64decode(encoded_header + "=" * (-len(encoded_header) % 4)))
             claims = json.loads(base64.urlsafe_b64decode(encoded_payload + "=" * (-len(encoded_payload) % 4)))
@@ -153,3 +183,11 @@ class AuthService:
     @staticmethod
     def _token_hash(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def _jwt_secret(self) -> bytes:
+        if not isinstance(self.secret, str) or len(self.secret) < 32:
+            raise HTTPException(
+                status_code=500,
+                detail="JWT_SECRET must be configured with at least 32 characters",
+            )
+        return self.secret.encode("utf-8")

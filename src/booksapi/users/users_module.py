@@ -1,19 +1,17 @@
 """Module for users."""
 
-from pynest import Module, Provider, get_mongodb_database_token
+from pynest import Module, Provider
 from .users_repository import UserRepository
 from .users_controller import UsersController
 from .users_service import UserService
-from ..database.database_module import DatabaseModule
-
-database_token = get_mongodb_database_token("main", "app")
+from ..database.database_module import DatabaseModule, mongodb_client_token
 
 @Module(
     providers=(
         Provider(
             provide=UserRepository,
-            use_factory=lambda database: UserRepository(database),
-            inject=(database_token,),
+            use_factory=lambda client: UserRepository(client),
+            inject=(mongodb_client_token,),
         ),
         UserService,
     ),

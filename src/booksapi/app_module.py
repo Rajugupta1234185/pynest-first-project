@@ -3,10 +3,12 @@
 from pynest import Controller, Get, Module
 
 from .auth.auth_module import AuthModule
+from .chat.chat_module import ChatModule
 from .users.users_module import UsersModule
 from .database.database_module import DatabaseModule
 from .config.config_module import ConfigModule
 from .database.database_module import MongoHealthService
+from .websocket.websocket_module import WebSocketModule
 
 
 @Controller("/")
@@ -27,7 +29,14 @@ class AppController:
 
 
 @Module(
-    imports=(AuthModule, UsersModule, DatabaseModule, ConfigModule),
+    imports=(
+        AuthModule,
+        ChatModule,
+        UsersModule,
+        DatabaseModule,
+        ConfigModule,
+        WebSocketModule,
+    ),
     controllers=(AppController,),
 )
 class AppModule:

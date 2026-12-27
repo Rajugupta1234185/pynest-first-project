@@ -41,7 +41,7 @@ class MongoHealthService:
             inject=(mongodb_client_token,),
         ),
     ),
-    exports=(database_token, MongoHealthService),
+    exports=(database_token, mongodb_client_token, MongoHealthService),
 )
 class DatabaseModule:
     pass

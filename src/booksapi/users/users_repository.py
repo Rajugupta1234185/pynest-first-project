@@ -7,11 +7,8 @@ from pynest import Injectable
 
 @Injectable()
 class UserRepository:
-    def __init__(self, database: Any):
-        self.database = database
-        self.collection = database["users"]
-
-        print("DATABASE NAME:", database.name)
+    def __init__(self, client: Any):
+        self.collection = client["app"]["users"]
 
     @staticmethod
     def _serialize(user: dict | None) -> dict | None:
