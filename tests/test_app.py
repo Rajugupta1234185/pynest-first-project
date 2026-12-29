@@ -1,5 +1,7 @@
 """OpenAPI contract checks for the Books API reference app."""
 
+from fastapi.testclient import TestClient
+
 from booksapi.main import app
 
 
@@ -36,3 +38,14 @@ def test_openapi_documents_auth_account_and_health_routes():
     assert "/health/db" in paths
     assert paths["/users/me/"]["get"]["tags"] == ["Account"]
     assert paths["/health/db"]["get"]["tags"] == ["Health"]
+
+
+def test_books_guard_resolves_auth_service_from_auth_module():
+    with TestClient(app) as client:
+        response = client.get(
+            "/books/",
+            headers={"Authorization": "Bearer invalid"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired access token."

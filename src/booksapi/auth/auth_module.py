@@ -17,7 +17,7 @@ from ..websocket.websocket_module import WebSocketModule
     providers=(AuthService, AuthWebSocketGuard, JwtAuthGuard, AuthGateway),
     controllers=(AuthController, AccountController),
     imports=(UsersModule, ConfigModule, WebSocketModule),
-    exports=(AuthGateway, JwtAuthGuard),
+    exports=(AuthGateway, AuthService, JwtAuthGuard),
 )
 class AuthModule:
     """Auth feature module."""
