@@ -1,82 +1,103 @@
-# booksapi
+# Books API
 
-A Python backend application built with [PyNest](https://pypi.org/project/pynest-framework/).
+A small but complete PyNest reference application. It demonstrates MongoDB-backed accounts and personal book libraries, bearer-token authentication, OpenAPI documentation, HTTP and WebSocket guards, shared WebSocket services, input validation, and rate limiting.
 
 ## Requirements
 
 - Python 3.11 or later
+- Docker Compose, or a MongoDB server you can access
 - pip
 
 ## Install
 
-Create and activate a virtual environment:
+Create and activate a virtual environment from this directory:
 
 ```bash
 python -m venv .venv
 ```
 
-Windows PowerShell:
+PowerShell:
 
 ```powershell
 .venv\Scripts\Activate.ps1
 ```
 
-Install the locally built PyNest wheel included with this project, then install the application and development tools:
+Install the PyNest wheel bundled with this reference project, then install Books API and its development dependencies:
 
 ```bash
 python -m pip install vendor/pynest_framework-0.1.1-py3-none-any.whl
 python -m pip install -e ".[dev]"
 ```
 
-The wheel includes the `pynest g ratelimit` generator. The matching source distribution is also included in `vendor/` for source installs or rebuilding.
+The matching source tarball is also in `vendor/`. The editable project install requests PyNest's MongoDB extra.
 
-## Run
+## Start MongoDB and the API
+
+Start the included local MongoDB service:
+
+```bash
+docker compose up -d
+```
+
+Copy `.env.example` to `.env`. Its default `DATABASE_URL` points to the local service; set `JWT_SECRET` to a private random value before using the API outside local development. Then run:
 
 ```bash
 uvicorn booksapi.main:app --reload --app-dir src
 ```
 
-Open <http://127.0.0.1:8000/> for the starter route and <http://127.0.0.1:8000/docs> for interactive API documentation.
-Open <http://127.0.0.1:8000/health/db> to run a live MongoDB ping. A successful response is `{"database":"connected"}`; connection or authentication problems return an error.
+The API is at <http://127.0.0.1:8000>. Swagger UI is at <http://127.0.0.1:8000/docs>, ReDoc at <http://127.0.0.1:8000/redoc>, and the OpenAPI document at <http://127.0.0.1:8000/openapi.json>. Swagger groups operations under Authentication, Account, Books, and Health and includes summaries, descriptions, parameters, request schemas, response descriptions, and bearer-token authorization for protected operations.
 
-Set `DATABASE_URL` in `.env` to your MongoDB connection string. Start Uvicorn from this `booksapi` directory so PyNest can find `.env`:
+## First API calls
 
-```powershell
-uvicorn booksapi.main:app --reload --app-dir src
+Register an account:
+
+```bash
+curl -X POST http://127.0.0.1:8000/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"correct-horse-battery-staple"}'
 ```
 
-## Routes
+The response includes `access_token` and `refresh_token`. Sign in later with `POST /auth/login`. For Swagger, click **Authorize** and enter the access token. Protected endpoints require the access token as `Authorization: Bearer <access_token>`; a refresh token is only for `POST /auth/refresh`.
 
-- `GET /` - starter greeting
-- `GET /users/` - list users
-- `POST /users/` - add a user
-- `GET /products/` - list sample products
-- WebSocket `/auth` - auth-related socket events
-- WebSocket `/chat` - join a room and send a chat message
+Add a book to the signed-in user's library:
 
-### Authenticate a WebSocket connection
-
-1. Sign in with `POST http://127.0.0.1:8000/auth/login` and copy the response's `access_token`. The `refresh_token` is not accepted by the WebSocket guard.
-2. In Postman, create a **WebSocket Request** and connect to `ws://127.0.0.1:8000/auth`.
-3. In the request's **Headers** tab, add this handshake header:
-
-```text
-Authorization: Bearer <access_token>
+```bash
+curl -X POST http://127.0.0.1:8000/books/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Dune","author":"Frank Herbert","tags":["science fiction"],"status":"want_to_read"}'
 ```
 
-Do not put the token in the URL. `AuthWebSocketGuard` validates the bearer access token before the server accepts the connection; an `access_token` cookie is also supported. Once connected, `/auth` accepts JSON event messages such as:
+Each book is stored with the authenticated user's ID. List, update, and delete operations always scope the database query to that owner, so another user's book ID does not reveal or change the record.
 
-```json
-{"event":"send_message","data":{"text":"hello"}}
-```
+## HTTP endpoints
 
-The response event is `message_received`. Configure `JWT_SECRET` before using the auth endpoints.
+| Tag | Method and path | Purpose |
+| --- | --- | --- |
+| Authentication | `POST /auth/register` | Create an account and issue tokens. |
+| Authentication | `POST /auth/login` | Verify credentials and issue tokens. Limited to five requests per minute per client. |
+| Authentication | `POST /auth/refresh` | Rotate a valid refresh token. |
+| Account | `GET /users/me/` | Read the authenticated user's profile. |
+| Account | `PATCH /users/me/` | Update the authenticated user's display name. |
+| Books | `POST /books/` | Add a book to the authenticated user's library. |
+| Books | `GET /books/` | List owned books with optional `q`, `status`, `skip`, and `limit` filters. |
+| Books | `GET /books/stats/summary` | Count owned books by reading status. |
+| Books | `GET /books/{book_id}` | Read one owned book. |
+| Books | `PATCH /books/{book_id}` | Update selected fields on one owned book. |
+| Books | `DELETE /books/{book_id}` | Delete one owned book. |
+| Health | `GET /` | Check that the API is responding. |
+| Health | `GET /health/db` | Ping MongoDB and report database connectivity. |
 
-### WebSocket modules and manager
+Book statuses are `want_to_read`, `reading`, and `finished`. Book list `limit` must be between 1 and 100. Search checks titles, authors, and tags. `GET /books/` returns `items`, `total`, `skip`, and `limit` for straightforward pagination.
 
-PyNest registers each `@WebSocketGateway` as a WebSocket route. The Books API's `WebSocketModule` (`websocket/websocket_module.py`) imports PyNest's infrastructure module and exports the shared `WebSocketManager`. Feature modules that need sockets import this module and provide their own gateways. `AuthGateway` associates an authenticated socket with its user, while services and gateways can inject `WebSocketManager` to send events to a user, room, or all connected sockets. `ChatGateway` uses the same shared infrastructure for `/chat`.
+The default `RateLimitGuard` is registered globally in `main.py` with an in-memory limit of 100 requests per 60 seconds per client. Route-level `@Throttle` policies add narrower limits. Memory counters are per process; use `pynest g ratelimit --redis` and configure the shared Redis URL for multi-process deployments.
 
-The root `AppModule` imports `AuthModule`, `ChatModule`, and `WebSocketModule`, so the gateways are registered when the app starts. The manager tracks connections and sends messages; it does not create routes by itself. The `@WebSocketGateway` classes define the routes and their message handlers.
+## WebSockets
+
+- `ws://127.0.0.1:8000/auth` requires the access token in the handshake `Authorization` header. Send `{"event":"send_message","data":{"text":"hello"}}` to receive a `message_received` reply.
+- `ws://127.0.0.1:8000/chat` supports `join_room` and `send_message` events. Messages are broadcast through the shared `WebSocketManager` to clients in that room.
+
+PyNest registers the gateway routes from their feature modules. `WebSocketModule` exports one application-scoped manager that auth and chat services can inject. See the module code under `src/booksapi/websocket`, `src/booksapi/auth/gateways`, and `src/booksapi/chat` for the wiring.
 
 ## Test
 
@@ -84,31 +105,33 @@ The root `AppModule` imports `AuthModule`, `ChatModule`, and `WebSocketModule`, 
 pytest
 ```
 
+The tests cover book ownership and service rules plus OpenAPI route metadata without requiring a running MongoDB server.
+
 ## Project structure
 
 ```text
 src/booksapi/
 |-- auth/
+|   |-- dto/
+|   |-- gateways/
+|   |-- account_controller.py
 |   |-- auth_controller.py
 |   |-- auth_service.py
 |   |-- auth_websocket_guard.py
-|   |-- auth_module.py
-|   `-- gateways/
-|       `-- auth_gateway.py
+|   `-- jwt_auth_guard.py
+|-- books/
+|   |-- book_dto.py
+|   |-- books_controller.py
+|   |-- books_module.py
+|   |-- books_repository.py
+|   `-- books_service.py
 |-- chat/
-|   |-- chat_service.py
-|   |-- chat_module.py
-|   `-- chat_gateway.py
-|-- websocket/
-|   |-- websocket_module.py
-|   `-- websocket_manager.py
-|-- users/
-|-- database/
 |-- config/
+|-- database/
+|-- ratelimit/
+|-- users/
+|-- websocket/
 |-- app_module.py
-`-- main.py
+|-- main.py
+`-- validation.py
 ```
-
-`AuthModule` and `ChatModule` register their gateways as providers and import `WebSocketModule`. `websocket/` re-exports PyNest's shared module and manager. PyNest's FastAPI integration handles the WebSocket transport, so booksapi does not need a separate adapter.
-
-Feature modules register their own gateways as providers. `websocket/` re-exports PyNest's shared module and manager. PyNest's FastAPI integration handles the WebSocket transport, so booksapi does not define a separate adapter.

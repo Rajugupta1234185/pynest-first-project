@@ -4,7 +4,7 @@ from pynest import Module, RateLimitModule as PyNestRateLimitModule
 
 
 rate_limit_config = PyNestRateLimitModule.for_root(
-    limit=1,
+    limit=100,
     ttl=60,
     storage="memory",
     is_global=True,
@@ -13,7 +13,6 @@ rate_limit_config = PyNestRateLimitModule.for_root(
 
 @Module(imports=(rate_limit_config,))
 class RateLimitModule:
-    pass
     """Configure process-local in-memory rate limits."""
 
 

@@ -32,4 +32,6 @@ class UserService:
         return await self.user_repository.find_by_email(email.lower())
 
     async def update_user(self, user_id: str, update_data: dict):
-        return await self.user_repository.update(user_id, update_data)
+        changes = dict(update_data)
+        changes["updated_at"] = datetime.now(timezone.utc)
+        return await self.user_repository.update(user_id, changes)

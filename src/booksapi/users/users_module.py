@@ -2,7 +2,6 @@
 
 from pynest import Module, Provider
 from .users_repository import UserRepository
-from .users_controller import UsersController
 from .users_service import UserService
 from ..database.database_module import DatabaseModule, mongodb_client_token
 
@@ -15,7 +14,6 @@ from ..database.database_module import DatabaseModule, mongodb_client_token
         ),
         UserService,
     ),
-    controllers=(UsersController,),
     imports=(DatabaseModule,),
     exports=(UserService,),
 )
