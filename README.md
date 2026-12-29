@@ -25,7 +25,7 @@ PowerShell:
 Install the PyNest wheel bundled with this reference project, then install Books API and its development dependencies:
 
 ```bash
-python -m pip install vendor/pynest_framework-0.1.1-py3-none-any.whl
+python -m pip install vendor/pynest_framework-0.1.2-py3-none-any.whl
 python -m pip install -e ".[dev]"
 ```
 
@@ -94,10 +94,20 @@ The default `RateLimitGuard` is registered globally in `main.py` with an in-memo
 
 ## WebSockets
 
-- `ws://127.0.0.1:8000/auth` requires the access token in the handshake `Authorization` header. Send `{"event":"send_message","data":{"text":"hello"}}` to receive a `message_received` reply.
-- `ws://127.0.0.1:8000/chat` supports `join_room` and `send_message` events. Messages are broadcast through the shared `WebSocketManager` to clients in that room.
+- `ws://127.0.0.1:8000/auth` requires a valid access token in the handshake `Authorization` header, an `access_token` cookie, or the `access_token` query parameter. It supports `ping` and `send_message`.
+- `ws://127.0.0.1:8000/chat` supports `join_room`, `leave_room`, `list_rooms`, `typing`, and `send_message`. Messages and typing status are broadcast through the shared `WebSocketManager` to clients in that room.
 
 PyNest registers the gateway routes from their feature modules. `WebSocketModule` exports one application-scoped manager that auth and chat services can inject. See the module code under `src/booksapi/websocket`, `src/booksapi/auth/gateways`, and `src/booksapi/chat` for the wiring.
+
+The browser WebSocket Playground is enabled through that shared module at <http://127.0.0.1:8000/websocket/>. It discovers `/auth` and `/chat` plus their subscribed events automatically. Use `/chat` to try the room and chat events directly from the browser. To connect to `/auth`, open **Query parameters & authentication**, choose **Token in query parameter**, set the parameter name to `access_token`, and paste the access token returned by login. Browser WebSocket APIs cannot set arbitrary handshake headers. Query tokens can appear in access logs, so this API accepts only short-lived access tokens here; do not put refresh tokens in the URL.
+
+For example, select `/chat`, connect, then send these frames from the event composer:
+
+```json
+{"room":"books","message":"Hello from the playground"}
+```
+
+Choose `join_room` with `{"room":"books"}` first. Then try `list_rooms` with `{}`, `typing` with `{"room":"books","is_typing":true}`, `send_message` with the room and message payload, and `leave_room` with `{"room":"books"}`. The playground wraps each payload using PyNest's existing `{"event":"...","data":{...}}` protocol and displays replies and room broadcasts in the event console.
 
 ## Test
 

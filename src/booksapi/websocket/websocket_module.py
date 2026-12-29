@@ -8,8 +8,13 @@ from pynest import (
 
 
 @Module(
-    imports=(PyNestWebSocketModule,),
+    imports=(
+        PyNestWebSocketModule.for_root(
+            playground=True,
+            playground_path="/websocket",
+        ),
+    ),
     exports=(WebSocketManager,),
 )
 class WebSocketModule:
-    """Shared WebSocket infrastructure for booksapi feature modules."""
+    """Shared WebSocket infrastructure and its development playground."""

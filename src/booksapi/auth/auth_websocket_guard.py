@@ -21,6 +21,26 @@ class AuthWebSocketGuard(CanActivate):
             token = websocket.cookies.get("access_token")
 
         if not token:
+            token = websocket.query_params.get("access_token")
+
+        if not token:
+            # Accept the header-style key used by some browser WebSocket
+            # clients as a query fallback. It is still validated below.
+            query_authorization = (
+                websocket.query_params.get("Authorization")
+                or websocket.query_params.get("authorization")
+                or ""
+            )
+            query_scheme, separator, query_credential = (
+                query_authorization.partition(" ")
+            )
+            token = (
+                query_credential.strip()
+                if separator and query_scheme.lower() == "bearer"
+                else query_authorization.strip()
+            )
+
+        if not token:
             return False
 
         try:

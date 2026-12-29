@@ -25,6 +25,11 @@ class AuthGateway(WebSocketGatewayBase):
             raise RuntimeError("Authenticated WebSocket user is missing")
         await self.websocket_manager.associate_user(websocket, user_id)
 
+    @SubscribeMessage("ping")
+    async def ping(self, client=ConnectedSocket()):
+        user_id = client.scope.get("booksapi.authenticated_user_id")
+        return {"event": "auth.pong", "data": {"user_id": user_id}}
+
     @SubscribeMessage("send_message")
     async def send_message(
         self,
