@@ -9,6 +9,8 @@ from .database.database_module import DatabaseModule
 from .config.config_module import ConfigModule
 from .database.database_module import MongoHealthService
 from .websocket.websocket_module import WebSocketModule
+from .ratelimit.ratelimit_module import RateLimitModule
+
 
 
 @Controller("/")
@@ -28,16 +30,6 @@ class AppController:
         return await self.mongo_health.check()
 
 
-@Module(
-    imports=(
-        AuthModule,
-        ChatModule,
-        UsersModule,
-        DatabaseModule,
-        ConfigModule,
-        WebSocketModule,
-    ),
-    controllers=(AppController,),
-)
+@Module(imports=(AuthModule, ChatModule, UsersModule, DatabaseModule, ConfigModule, WebSocketModule, RateLimitModule,), controllers=(AppController,))
 class AppModule:
     """Compose the application's feature modules."""

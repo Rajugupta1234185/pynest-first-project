@@ -9,10 +9,12 @@ from pynest import (
 )
 
 from ..auth_websocket_guard import AuthWebSocketGuard
+from pynest import RateLimitGuard
 
 
 @WebSocketGateway("/auth")
 @UseGuards(AuthWebSocketGuard)
+
 class AuthGateway(WebSocketGatewayBase):
     def __init__(self, websocket_manager: WebSocketManager):
         self.websocket_manager = websocket_manager
